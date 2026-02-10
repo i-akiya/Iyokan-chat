@@ -1,65 +1,12 @@
 from collections.abc import Iterator
+from typing import Any
 
 import gradio as gr
 import ollama
 
+# --- Constants ---
 
-def get_ollama_models() -> list[str]:
-    """Retrieve the list of available Ollama models that support tools.
-
-    Returns:
-        list[str]: A list of model names. Returns an empty list if an error occurs.
-    """
-    try:
-        models_info = ollama.list()
-        all_models = [str(model["model"]) for model in models_info["models"]]
-        
-        tool_models = []
-        for model in all_models:
-            try:
-                # Check if model supports tools
-                # 1. Check template for 'tools' keyword
-                # 2. Check known families
-                details = ollama.show(model)
-                has_tools = False
-                
-                # Check template
-                if hasattr(details, 'template') and details.template:
-                    if 'tools' in details.template:
-                        has_tools = True
-                
-                # Check families if template check failed (some models like qwen2.5/3 might work without explicit template 'tools' section if ollama injects it)
-                if hasattr(details, 'model_info'):
-                     family = details.model_info.get('family', '')
-                     families = details.model_info.get('families', []) or []
-                     
-                     # Known tool-supporting families
-                     # qwen2.5, qwen3, llama3.1, mistral-nemo, command-r
-                     tool_families = ['qwen2.5', 'qwen3', 'llama3.1', 'mistral-nemo', 'command-r', 'nemotron-3']
-                     
-                     if family in tool_families or any(f in tool_families for f in families):
-                         has_tools = True
-
-                # Special case for qwen3-coder as verified
-                if "qwen3-coder" in model:
-                    has_tools = True
-
-                if has_tools:
-                    tool_models.append(model)
-            except Exception:
-                # If we can't get details, skip or include? Let's skip to be safe
-                continue
-                
-        return tool_models
-    except Exception as e:
-        print(f"Error fetching models: {e}")
-        return []
-
-
-def main() -> None:
-    """Main function to run the Gradio app."""
-    # Custom CSS for Iyokan branding
-    custom_css = """
+CSS_STYLES = """
     .gradio-container {
         font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
     }
@@ -111,7 +58,6 @@ def main() -> None:
         max-width: 400px !important; 
     }
     /* Build with Gradio footer */
-    /* Build with Gradio footer */
     footer, .gradio-container footer {
         display: none !important;
         visibility: hidden !important;
@@ -132,9 +78,123 @@ def main() -> None:
     footer .settings {
         display: none !important;
     }
-    """
+"""
 
-    with gr.Blocks(title="Iyokan Chat 🍊", css=custom_css) as demo:
+SYSTEM_PROMPT = "You are Iyokan, a helpful AI assistant. You are currently running on a local Ollama server."
+
+AVATAR_IMAGES = (
+    None,
+    "https://em-content.zobj.net/source/apple/391/tangerine_1f34a.png",
+)
+
+OLLAMA_TOOL_FAMILIES = [
+    'qwen2.5', 'qwen3', 'llama3.1', 'mistral-nemo', 'command-r', 'nemotron-3'
+]
+
+
+# --- Helper Functions ---
+
+def sanitize_message_content(content: str | list[Any] | tuple[Any, ...]) -> str:
+    """Sanitize message content to ensure it is a string.
+    
+    Handles Gradio's multimodal format (list of dicts) by extracting text.
+    """
+    if isinstance(content, list):
+        # Extract text parts and join them
+        text_parts = [
+            part["text"] for part in content 
+            if isinstance(part, dict) and "text" in part
+        ]
+        return "\n".join(text_parts)
+    elif isinstance(content, tuple):
+        return str(content)
+    return str(content)
+
+
+def format_messages_for_api(history: list[dict[str, str]], current_message: str | None = None) -> list[dict[str, str]]:
+    """Format history and current message for the Ollama API."""
+    messages_for_api = []
+    
+    # Add System Prompt
+    messages_for_api.append({
+        "role": "system", 
+        "content": SYSTEM_PROMPT
+    })
+    
+    # Process history
+    # Exclude the last item if it's the empty assistant placeholder we just started generating for
+    # But checking callsites, usually we call this before or after appending.
+    # Let's adhere to the previous logic: iterate over existing history.
+    
+    for m in history:
+        if m.get("role") not in ["user", "assistant", "system"]:
+            continue
+        
+        content = m.get("content")
+        
+        # Skip empty content if it's not the last one (safety check) or just sanitize everything
+        if content is None: 
+            continue
+
+        sanitized_content = sanitize_message_content(content)
+        messages_for_api.append({"role": m["role"], "content": sanitized_content})
+
+    if current_message:
+        messages_for_api.append({"role": "user", "content": current_message})
+        
+    return messages_for_api
+
+
+def get_ollama_models() -> list[str]:
+    """Retrieve the list of available Ollama models that support tools.
+
+    Returns:
+        list[str]: A list of model names. Returns an empty list if an error occurs.
+    """
+    try:
+        models_info = ollama.list()
+        all_models = [str(model["model"]) for model in models_info["models"]]
+        
+        tool_models = []
+        for model in all_models:
+            try:
+                # Check if model supports tools
+                # 1. Check template for 'tools' keyword
+                # 2. Check known families
+                details = ollama.show(model)
+                has_tools = False
+                
+                # Check template
+                if hasattr(details, 'template') and details.template:
+                    if 'tools' in details.template:
+                        has_tools = True
+                
+                # Check families if template check failed
+                if hasattr(details, 'model_info'):
+                     family = details.model_info.get('family', '')
+                     families = details.model_info.get('families', []) or []
+                     
+                     if family in OLLAMA_TOOL_FAMILIES or any(f in OLLAMA_TOOL_FAMILIES for f in families):
+                         has_tools = True
+
+                # Special case for qwen3-coder as verified
+                if "qwen3-coder" in model:
+                    has_tools = True
+
+                if has_tools:
+                    tool_models.append(model)
+            except Exception:
+                continue
+                
+        return tool_models
+    except Exception as e:
+        print(f"Error fetching models: {e}")
+        return []
+
+
+def main() -> None:
+    """Main function to run the Gradio app."""
+    with gr.Blocks(title="Iyokan Chat 🍊", css=CSS_STYLES) as demo:
         with gr.Row(elem_id="header-row", equal_height=True):
             with gr.Column(scale=4):
                 gr.Markdown("# 🍊 Iyokan Chat", elem_id="header-title")
@@ -169,10 +229,7 @@ def main() -> None:
         
         chatbot = gr.Chatbot(
             label="Chat History",
-            avatar_images=(
-                None,
-                "https://em-content.zobj.net/source/apple/391/tangerine_1f34a.png",
-            ),  # User: Default, Assistant: Orange
+            avatar_images=AVATAR_IMAGES,  # User: Default, Assistant: Orange
             height=600,
         )
 
@@ -221,29 +278,10 @@ def main() -> None:
 
             try:
                 full_response = ""
-                # Prepare messages (excluding the empty assistant one we just added)
-                messages_for_api = []
-                for m in history[:-1]:
-                    if m["role"] not in ["user", "assistant", "system"]:
-                        continue
-                    
-                    content = m["content"]
-                    # Handle Gradio's multimodal format (list of dicts)
-                    if isinstance(content, list):
-                        # Extract text parts and join them
-                        text_parts = [part["text"] for part in content if isinstance(part, dict) and "text" in part]
-                        content = "\n".join(text_parts)
-                    elif isinstance(content, tuple):
-                        # Handle potential tuple format (though less likely with type="messages")
-                        content = str(content)
-                        
-                    messages_for_api.append({"role": m["role"], "content": content})
-
-                # System prompt
-                messages_for_api.insert(0, {
-                    "role": "system", 
-                    "content": "You are Iyokan, a helpful AI assistant. You are currently running on a local Ollama server."
-                })
+                
+                # Prepare messages using helper
+                # Note: history[:-1] excludes the empty assistant message we just added
+                messages_for_api = format_messages_for_api(history[:-1])
                 
                 # Stream response from Ollama
                 for chunk in ollama.chat(model=model, messages=messages_for_api, stream=True):
@@ -271,7 +309,7 @@ def main() -> None:
             outputs=[chatbot, msg_input, send_btn],
         )
 
-    demo.launch(css=custom_css)
+    demo.launch(css=CSS_STYLES)
 
 
 if __name__ == "__main__":

@@ -52,5 +52,7 @@ shiranui = { git = "https://github.com/i-akiya/Shiranui" }
 
 [dependency-groups]
 dev = [
+    "pytest>=8.0.0",
+    "pytest-playwright>=0.7.2",
     "ruff>=0.14.14",
 ]
