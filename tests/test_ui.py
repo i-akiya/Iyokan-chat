@@ -69,3 +69,25 @@ def test_settings_dropdown(page: Page):
     # Verify refresh button exists
     refresh_btn = page.get_by_role("button", name="🔄")
     expect(refresh_btn).to_be_visible()
+
+def test_loading_animation(page: Page):
+    try:
+        page.goto(APP_URL)
+    except Exception:
+        pytest.skip("App not running on 7860")
+
+    # Locate input and button
+    input_box = page.get_by_placeholder("Type your message here...")
+    send_btn = page.get_by_role("button", name="Send")
+
+    # Send a message to trigger animation
+    input_box.fill("test loading")
+    send_btn.click()
+
+    # Verify loading overlay appears
+    # Using the class we defined in app.py
+    loading_overlay = page.locator(".iyokan-loading-content")
+    expect(loading_overlay).to_be_visible(timeout=5000)
+    
+    # Verify text inside
+    expect(loading_overlay).to_contain_text("Iyokan is thinking...")
