@@ -1,0 +1,56 @@
+[project]
+name = "iyokan-chat"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "gradio>=6.5.1",
+    "ollama>=0.6.1",
+    "python-dotenv>=1.2.1",
+    "shiranui",
+]
+
+[tool.ruff]
+# ターゲットとするPythonバージョン
+target-version = "py313"
+# 1行の最大文字数
+line-length = 100
+
+[tool.ruff.lint]
+# 有効にするルールセット
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # Pyflakes
+    "I",    # isort (インポート順)
+    "UP",   # pyupgrade (最新のPython文法への自動変換)
+    "B",    # flake8-bugbear (バグの芽を摘む)
+    "SIM",  # flake8-simplify (コードの簡素化)
+    "PTH",  # flake8-use-pathlib (モダンなパス操作)
+    "ANN",  # flake8-annotations (型ヒントの推奨)
+    "RUF",  # Ruff独自の推奨ルール
+]
+
+# あえて無視するルール（必要に応じて調整）
+ignore = [
+    "ANN401", # Any の使用を許容（外部API連携で必要な場合があるため）
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+# フォーマッタの設定（Black互換）
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+[tool.uv.sources]
+shiranui = { git = "https://github.com/i-akiya/Shiranui" }
+
+[dependency-groups]
+dev = [
+    "ruff>=0.14.14",
+]
